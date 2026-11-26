@@ -1,0 +1,10 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+.env
+.env.*
+rendered/
+terraform/rendered/
+backups/
+*.log
