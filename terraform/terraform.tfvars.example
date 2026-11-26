@@ -1,15 +1,32 @@
+# Copy to terraform.tfvars and change only what you need.
+# Every setting has a default, and all secrets are generated automatically,
+# so this file is optional.
+
 project_name = "elk-lab"
-domain       = "elk.lab"
 
-stack_version = "8.15.0"
+# Optional DNS name for the lab, used in Kibana's share and report links.
+# domain = "elk.example.internal"
 
-deploy_containers = false
+stack_version = "9.5.7"
 
-elastic_password       = "REPLACE_WITH_SECURE_ELASTIC_PASSWORD"
-kibana_system_password = "REPLACE_WITH_SECURE_KIBANA_SYSTEM_PASSWORD"
+es_java_opts       = "-Xms2g -Xmx2g"
+logstash_java_opts = "-Xms1g -Xmx1g"
 
-es_java_opts = "-Xms2g -Xmx2g"
+# Elasticsearch and the Logstash Beats port listen on localhost only by default.
+# elasticsearch_bind_ip = "0.0.0.0"
+# logstash_bind_ip      = "0.0.0.0"
 
-kibana_security_encryption_key  = "REPLACE_WITH_32_PLUS_CHARACTER_SECURITY_KEY"
-kibana_eso_encryption_key       = "REPLACE_WITH_32_PLUS_CHARACTER_ENCRYPTED_SAVED_OBJECTS_KEY"
-kibana_reporting_encryption_key = "REPLACE_WITH_32_PLUS_CHARACTER_REPORTING_KEY"
+# Kibana listens on all interfaces by default. Use 127.0.0.1 for this machine only.
+# kibana_bind_ip = "127.0.0.1"
+
+# Optional: set your own secrets instead of using generated ones.
+# Passwords: 12-128 characters from A-Z a-z 0-9 . _ ~ ! @ # % ^ * + = -
+# elastic_password       = "REPLACE_WITH_SECURE_PASSWORD"
+# kibana_system_password = "REPLACE_WITH_SECURE_PASSWORD"
+# ingest_writer_password = "REPLACE_WITH_SECURE_PASSWORD"
+#
+# kibana_encryption_keys = {
+#   security                = "REPLACE_WITH_32_PLUS_CHARACTER_KEY"
+#   encrypted_saved_objects = "REPLACE_WITH_32_PLUS_CHARACTER_KEY"
+#   reporting               = "REPLACE_WITH_32_PLUS_CHARACTER_KEY"
+# }

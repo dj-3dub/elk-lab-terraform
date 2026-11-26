@@ -1,30 +1,21 @@
-module "config" {
-  source                          = "./modules/config"
-  project_name                    = var.project_name
-  domain                          = var.domain
-  stack_version                   = var.stack_version
-  elastic_password                = var.elastic_password
-  kibana_system_password          = var.kibana_system_password
-  es_java_opts                    = var.es_java_opts
-  kibana_security_encryption_key  = var.kibana_security_encryption_key
-  kibana_eso_encryption_key       = var.kibana_eso_encryption_key
-  kibana_reporting_encryption_key = var.kibana_reporting_encryption_key
-}
+module "elk" {
+  source = "./modules/elk-stack"
 
-module "docker_elk" {
-  source = "./modules/docker-elk"
-  count  = var.deploy_containers ? 1 : 0
+  project_name  = var.project_name
+  domain        = var.domain
+  stack_version = var.stack_version
 
-  project_name           = var.project_name
-  domain                 = var.domain
-  stack_version          = var.stack_version
-  elastic_password       = var.elastic_password
-  kibana_system_password = var.kibana_system_password
-  es_java_opts           = var.es_java_opts
+  es_java_opts       = var.es_java_opts
+  logstash_java_opts = var.logstash_java_opts
 
-  filebeat_path      = module.config.filebeat_path
-  metricbeat_path    = module.config.metricbeat_path
-  logstash_path      = module.config.logstash_path
-  caddyfile_path     = module.config.caddyfile_path
-  kibana_config_path = module.config.kibana_config_path
+  elasticsearch_bind_ip = var.elasticsearch_bind_ip
+  kibana_bind_ip        = var.kibana_bind_ip
+  logstash_bind_ip      = var.logstash_bind_ip
+
+  demo_logs_dir = coalesce(var.demo_logs_dir, abspath("${path.root}/../demo-logs"))
+
+  elastic_password       = local.elastic_password
+  kibana_system_password = local.kibana_system_password
+  ingest_writer_password = local.ingest_writer_password
+  kibana_encryption_keys = local.kibana_encryption_keys
 }

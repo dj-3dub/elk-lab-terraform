@@ -1,0 +1,56 @@
+# Collects host and Docker metrics and writes them straight to Elasticsearch.
+# ES_USERNAME and ES_PASSWORD come from the container environment.
+
+metricbeat.modules:
+  - module: system
+    period: 10s
+    hostfs: "/hostfs"
+    metricsets:
+      - cpu
+      - load
+      - memory
+      - network
+      - process
+      - process_summary
+      - uptime
+    process.include_top_n:
+      by_cpu: 5
+      by_memory: 5
+
+  - module: system
+    period: 1m
+    hostfs: "/hostfs"
+    metricsets:
+      - filesystem
+      - fsstat
+    processors:
+      - drop_event.when.regexp:
+          system.filesystem.mount_point: '^/(sys|cgroup|proc|dev|etc|host|lib|snap)($|/)'
+
+  - module: docker
+    period: 10s
+    hosts: ["unix:///var/run/docker.sock"]
+    metricsets:
+      - container
+      - cpu
+      - diskio
+      - healthcheck
+      - info
+      - memory
+      - network
+
+processors:
+  - add_host_metadata: ~
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  username: "${ES_USERNAME}"
+  password: "${ES_PASSWORD}"
+
+# Exposes /stats on localhost for the container health check.
+http.enabled: true
+http.host: localhost
+http.port: 5066
+
+logging.level: info
+logging.to_stderr: true

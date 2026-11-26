@@ -1,13 +1,17 @@
 digraph elk_lab {
   rankdir=LR;
-  fontname="Inter,Helvetica,Arial";
-  node [shape=box, style="rounded,filled", fillcolor="#f8f9fb", fontname="Inter,Helvetica,Arial"];
-  edge [fontname="Inter,Helvetica,Arial"];
+  newrank=true;
+  fontname="Helvetica,Arial";
+  fontsize=12;
+  node [shape=box, style="rounded,filled", fillcolor="#f8f9fb", color="#9aa4b2", fontname="Helvetica,Arial", fontsize=11];
+  edge [fontname="Helvetica,Arial", fontsize=9, color="#4b5563"];
 
-  user [shape=oval, style=filled, fillcolor="#e6f7ff", label="User browser"];
+  user [shape=oval, fillcolor="#e6f2ff", label="User browser"];
+  terraform [shape=box, fillcolor="#efe9fb", color="#7b42bc", label="Terraform\nDocker + elasticstack\nproviders"];
 
   subgraph cluster_host {
-    label="Debian VM (Docker host)";
+    label="Docker host";
+    labeljust="l";
     color="#d0d7de";
     style="rounded";
 
@@ -16,30 +20,29 @@ digraph elk_lab {
       color="#e5e7eb";
       style="rounded";
 
-      es         [label="Elasticsearch (9200)\nVolume: es-data"];
-      kibana     [label="Kibana (5601)\nMounted: kibana.yml"];
-      logstash   [label="Logstash (5044)\nnginx access pipeline"];
-      filebeat   [label="Filebeat\ncontainer & host logs"];
-      metricbeat [label="Metricbeat\nsystem + docker"];
-      caddy      [label="Caddy (optional)\n(no 80/443 publish by default)"];
+      kibana     [label="Kibana\n:5601"];
+      es         [fillcolor="#e8f5ee", label="Elasticsearch\n:9200 (localhost)\nvolume: es-data"];
+      logstash   [label="Logstash\n:5044 (localhost)\nparse + GeoIP + user agent"];
+      filebeat   [label="Filebeat"];
+      metricbeat [label="Metricbeat"];
     }
 
-    containers_dir [shape=folder, label="/var/lib/docker/containers/*"];
-    docker_sock    [shape=folder, label="/var/run/docker.sock"];
-    varlog         [shape=folder, label="/var/log/nginx/*"];
+    containers_dir [shape=folder, fillcolor="#fffbeb", label="/var/lib/docker/containers"];
+    nginx_logs     [shape=folder, fillcolor="#fffbeb", label="/var/log/nginx\ndemo-logs/nginx"];
+    host_metrics   [shape=folder, fillcolor="#fffbeb", label="/proc, /sys/fs/cgroup\ndocker.sock"];
   }
 
-  filebeat -> logstash [label="beats:5044"];
-  logstash -> es [label="ingest pipeline\nnginx_access_enrich"];
-  metricbeat -> es [label="metrics"];
-  kibana -> es [label="HTTP 9200\n(kibana_system)"];
+  user -> kibana [label="HTTP :5601"];
+  kibana -> es [label="kibana_system"];
 
-  user -> caddy [label="HTTP 80/443"];
-  caddy -> kibana [label="reverse_proxy 5601"];
-  user -> kibana [style=dashed, color="#9aa0a6", label="HTTP 5601 (direct)"];
+  containers_dir -> filebeat [style=dotted, label="read-only"];
+  nginx_logs -> filebeat [style=dotted, label="read-only"];
+  host_metrics -> metricbeat [style=dotted, label="read-only"];
 
-  filebeat -> containers_dir [style=dotted, color="#9aa0a6", label="bind ro"];
-  filebeat -> varlog         [style=dotted, color="#9aa0a6", label="bind ro"];
-  filebeat -> docker_sock    [style=dotted, color="#9aa0a6", label="bind ro"];
-  metricbeat -> docker_sock  [style=dotted, color="#9aa0a6", label="bind ro"];
+  filebeat -> logstash [label="beats"];
+  logstash -> es [label="ingest_writer\nlogs-nginx.access-lab\nlogs-docker.container-lab"];
+  metricbeat -> es [label="ingest_writer\nmetricbeat-*"];
+
+  terraform -> es [color="#7b42bc", fontcolor="#7b42bc", label="users, roles"];
+  terraform -> kibana [color="#7b42bc", fontcolor="#7b42bc", label="data views"];
 }

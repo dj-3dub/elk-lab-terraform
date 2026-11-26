@@ -1,10 +1,24 @@
+# Terraform
 .terraform/
 *.tfstate
 *.tfstate.*
+.terraform.tfstate.lock.info
+*.tfplan
+crash.log
+crash.*.log
 terraform.tfvars
+*.auto.tfvars
+override.tf
+*_override.tf
+
+# Local secrets
 .env
 .env.*
-rendered/
-terraform/rendered/
+
+# Generated demo data (the directory itself is kept with .gitkeep)
+demo-logs/**/*.log*
+
+# Misc
 backups/
 *.log
+__pycache__/

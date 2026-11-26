@@ -1,4 +1,4 @@
-name: Terraform CI
+name: CI
 
 on:
   pull_request:
@@ -7,45 +7,85 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   terraform:
-    name: Terraform fmt, validate, lint, security scan
+    name: Terraform fmt, validate, test, lint
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      security-events: write
+    defaults:
+      run:
+        working-directory: terraform
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Read Terraform version
+        id: tf-version
+        run: echo "version=$(tr -d '[:space:]' < ../.terraform-version)" >> "$GITHUB_OUTPUT"
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: 1.6.6
+          terraform_version: ${{ steps.tf-version.outputs.version }}
 
       - name: Terraform fmt check
         run: terraform fmt -check -recursive
 
       - name: Terraform init
-        run: terraform init -backend=false
+        run: terraform init -backend=false -input=false
 
       - name: Terraform validate
         run: terraform validate
 
+      # Mocked providers: no Docker or Elastic Stack needed.
+      - name: Terraform test
+        run: terraform test
+
       - name: Setup TFLint
-        uses: terraform-linters/setup-tflint@v4
+        uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.66.0
 
       - name: Run TFLint
         run: |
-          tflint --init
-          tflint --recursive
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  security:
+    name: Checkov (Terraform, secrets, workflows)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
 
       - name: Run Checkov
         uses: bridgecrewio/checkov-action@v12
         with:
           directory: .
-          framework: terraform
+          # Terraform misconfigurations, committed secrets, and workflow hardening.
+          framework: terraform,secrets,github_actions
           quiet: true
-          soft_fail: true
+
+  scripts:
+    name: Lint scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: ShellCheck
+        run: shellcheck deploy.sh scripts/*.sh
+
+      - name: Python syntax check
+        run: python3 -m py_compile scripts/*.py

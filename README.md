@@ -1,116 +1,90 @@
 # Terraform-Managed ELK Observability Platform
 
 <p align="center">
-  <img src="https://img.shields.io/badge/IaC-Terraform-623CE4?logo=terraform&logoColor=white" />
+  <img src="https://img.shields.io/badge/IaC-Terraform_1.17-623CE4?logo=terraform&logoColor=white" />
+  <img src="https://img.shields.io/badge/Elastic_Stack-9.5-005571?logo=elastic&logoColor=white" />
   <img src="https://img.shields.io/badge/Containers-Docker-2496ED?logo=docker&logoColor=white" />
-  <img src="https://img.shields.io/badge/Observability-ELK-005571?logo=elastic&logoColor=white" />
   <img src="https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white" />
   <img src="https://img.shields.io/badge/Security-Checkov-green" />
+  <img src="https://img.shields.io/badge/License-MIT-yellow" />
+</p>
+
+<p align="center">
+  Built and maintained by <a href="https://www.linkedin.com/in/tim-heverin/"><strong>Timothy Heverin</strong></a> · <a href="https://github.com/dj-3dub">GitHub</a> · <a href="https://www.linkedin.com/in/tim-heverin/">LinkedIn</a>
 </p>
 
 ## Overview
 
-This project demonstrates the deployment and operation of a centralized observability platform using Terraform, Docker, Elasticsearch, Logstash, Kibana, Filebeat, and Metricbeat.
+A single-node observability platform (Elasticsearch, Logstash, Kibana, Filebeat, and Metricbeat) deployed on Docker and managed entirely by Terraform.
 
-The platform is managed entirely through Infrastructure as Code (IaC) and incorporates configuration templating, automated validation, security scanning, health monitoring, operational runbooks, and CI/CD workflows commonly found in modern Platform Engineering, Site Reliability Engineering (SRE), and Infrastructure Engineering environments.
+Terraform does more than start containers. It also configures the stack:
 
-The objective of this project is to demonstrate how observability platforms can be provisioned, maintained, and operated using repeatable and automated engineering practices.
+* **Containers, network, and volumes** through the `kreuzwerker/docker` provider.
+* **Users and roles** through the official `elastic/elasticstack` provider. Kibana signs in as `kibana_system`. Logstash and Metricbeat use a least-privilege `ingest_writer` account instead of the `elastic` superuser.
+* **Kibana data views** so Discover works on first login.
+* **Secrets** are generated automatically with the `random` provider, so a deploy works with no configuration at all.
 
----
-
-## Technical Skills Demonstrated
-
-### Infrastructure as Code
-
-* Terraform module design
-* Terraform variables, outputs, and state management
-* Environment-specific configuration rendering
-* Automated infrastructure validation
-
-### Platform Engineering
-
-* Docker container lifecycle management
-* Service dependency management
-* Infrastructure automation
-* Configuration management
-
-### Observability
-
-* Centralized log aggregation
-* Log enrichment and parsing
-* Infrastructure monitoring
-* Application telemetry collection
-* Search and analytics workflows
-
-### Security and Compliance
-
-* Sensitive variable handling
-* Security-focused configuration management
-* Automated infrastructure scanning with Checkov
-* Static analysis using TFLint
-
-### Operations
-
-* Health monitoring
-* Operational runbooks
-* Troubleshooting procedures
-* Infrastructure documentation
+The project covers the practices you'd expect in Platform Engineering and SRE work: module design, input validation, offline tests with mocked providers, linting, security scanning, health checks, CI, automated dependency updates, and operational runbooks.
 
 ---
 
 ## Architecture
 
 <p align="center">
-  <img src="docs/architecture.png" width="900" alt="Architecture Diagram">
+  <img src="docs/architecture.png" width="900" alt="Architecture diagram">
 </p>
 
-### Platform Components
+| Component | Version | Purpose |
+| --- | --- | --- |
+| Elasticsearch | 9.5.7 | Storage, indexing, and search. Published on `127.0.0.1:9200` |
+| Kibana | 9.5.7 | Visualization and analysis on port 5601 |
+| Logstash | 9.5.7 | Parses nginx logs into ECS fields and adds GeoIP and user-agent data |
+| Filebeat | 9.5.7 | Ships Docker container logs and nginx access logs to Logstash |
+| Metricbeat | 9.5.7 | Host and Docker metrics, written directly to Elasticsearch |
+| Terraform | 1.17 (≥ 1.9 supported) | Provisioning and configuration |
 
-| Component      | Purpose                                                 |
-| -------------- | ------------------------------------------------------- |
-| Terraform      | Infrastructure provisioning and configuration rendering |
-| Docker         | Container runtime platform                              |
-| Elasticsearch  | Log and metrics storage, indexing, and search           |
-| Kibana         | Visualization and analytics                             |
-| Logstash       | Log ingestion, parsing, and enrichment                  |
-| Filebeat       | Log collection and forwarding                           |
-| Metricbeat     | Infrastructure and container metrics                    |
-| GitHub Actions | Continuous integration and validation                   |
+### Data flow
 
----
+| Source | Path | Destination |
+| --- | --- | --- |
+| Docker container logs | Filebeat → Logstash | `logs-docker.container-lab` |
+| nginx access logs (`/var/log/nginx` and `demo-logs/nginx`) | Filebeat → Logstash (grok, date, GeoIP, user agent) | `logs-nginx.access-lab` |
+| Host and container metrics | Metricbeat | `metricbeat-9.5.7` |
 
-## Deployment Workflow
-
-1. Terraform renders environment-specific configuration files.
-2. Terraform provisions Docker networks, volumes, images, and containers.
-3. Filebeat collects Docker and host logs.
-4. Logstash processes and enriches incoming log events.
-5. Elasticsearch indexes logs and metrics.
-6. Metricbeat collects host and container telemetry.
-7. Kibana provides visualization, search, dashboards, and analysis.
-8. GitHub Actions validates infrastructure changes through automated checks.
+All three are data streams, so Elasticsearch's built-in lifecycle policies roll them over and expire them automatically.
 
 ---
 
-## Repository Structure
+## Repository structure
 
 ```text
 .
 ├── .github/
-│   └── workflows/
+│   ├── dependabot.yml           # weekly provider and Action updates
+│   └── workflows/terraform-ci.yml
+├── demo-logs/nginx/             # demo access logs that Filebeat reads
 ├── docs/
-│   ├── architecture.*
-│   ├── runbooks/
-│   └── screenshots/
-├── modules/
-│   ├── config/
-│   └── docker-elk/
+│   ├── architecture.{dot,png,svg}
+│   └── runbooks/troubleshooting.md
 ├── scripts/
-├── main.tf
-├── variables.tf
-├── outputs.tf
-├── terraform.tfvars.example
-└── README.md
+│   ├── generate-nginx-logs.sh   # demo traffic generator
+│   ├── smoke_check.py           # end-to-end health and data check
+│   └── terraform.sh             # runs local Terraform, or the container if not installed
+├── terraform/
+│   ├── main.tf  providers.tf  secrets.tf  variables.tf  outputs.tf
+│   ├── terraform.tfvars.example
+│   ├── tests/stack.tftest.hcl   # offline tests with mocked providers
+│   └── modules/elk-stack/
+│       ├── elasticsearch.tf  kibana.tf  logstash.tf  beats.tf
+│       ├── security.tf          # users and roles
+│       └── config/              # Logstash pipeline and Beats configs
+├── .terraform-version           # Terraform version for the container and CI
+├── .tflint.hcl                  # TFLint rules
+├── CHANGELOG.md
+├── LICENSE                      # MIT
+├── deploy.sh                    # one-command deploy: prerequisite checks + terraform apply
+├── Makefile                     # optional shortcuts for operations and checks
+└── VERSION
 ```
 
 ---
@@ -119,192 +93,168 @@ The objective of this project is to demonstrate how observability platforms can 
 
 ### Prerequisites
 
-* Terraform 1.6+
-* Docker Engine
-* Git
+The only requirement is **Docker Engine on a Linux host**, such as a physical machine or a VM. Terraform and `make` are optional. WSL 2 with Docker Engine installed inside the Linux distribution should also work, but hasn't been tested.
 
-### Clone Repository
+`./deploy.sh` checks everything else before it deploys and tells you how to fix anything that's missing:
+
+| Check | What it does if it fails |
+| --- | --- |
+| Linux host | Explains why (Filebeat and Metricbeat read Linux host paths) |
+| Docker installed, running, and usable by your user | Shows the install link or the exact command to fix it |
+| `vm.max_map_count` ≥ 262144 (needed by Elasticsearch) | Offers to set it with `sudo`, and keeps it after reboots |
+| About 6 GB of free memory | Warns, and says how to lower the JVM heap sizes |
+| Ports 5601, 9200, and 5044 free | Names the ports that are in use |
+| Terraform | Uses your installed copy, or runs the official `hashicorp/terraform` container |
+
+### Quick start
 
 ```bash
 git clone https://github.com/dj-3dub/elk-lab-terraform.git
 cd elk-lab-terraform
+
+./deploy.sh                        # check, deploy, and print the Kibana URL and password
+scripts/generate-nginx-logs.sh     # write 500 demo nginx log lines for Filebeat
 ```
 
-### Configure Variables
+Open the Kibana URL it prints and sign in as `elastic`. The first deploy downloads about 3 GB of images and takes a few minutes.
 
 ```bash
-cp terraform.tfvars.example terraform.tfvars
+./deploy.sh status                 # container status and login details
+./deploy.sh down                   # remove the lab and its data
 ```
 
-Update:
+### Configuration (optional)
 
-* Elastic credentials
-* Kibana encryption keys
-* Domain name
-* Environment settings
-
-### Initialize Terraform
+Every variable has a working default. To change any of them:
 
 ```bash
-terraform init
+cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 ```
 
-### Validate Configuration
+Then run `./deploy.sh` again to apply the changes.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `project_name` | `elk-lab` | Prefix for every container, network, and volume |
+| `stack_version` | `9.5.7` | Must be an exact version |
+| `domain` | none | Optional DNS name for the lab. Kibana uses it in share and report links. Without it, links use the address you browsed to |
+| `elasticsearch_bind_ip` | `127.0.0.1` | Set `0.0.0.0` to expose Elasticsearch to the network |
+| `logstash_bind_ip` | `127.0.0.1` | Set `0.0.0.0` to accept Beats from other machines |
+| `kibana_bind_ip` | `0.0.0.0` | Set `127.0.0.1` to allow Kibana access from this machine only |
+| `es_java_opts`, `logstash_java_opts` | 2 GB, 1 GB | JVM heap sizes |
+| `elastic_password`, `kibana_system_password`, `ingest_writer_password`, `kibana_encryption_keys` | generated | Set them to use your own values |
+
+Kibana is served over plain HTTP. That's fine on a lab network or from the same machine, but don't expose port 5601 to networks you don't trust. Set `kibana_bind_ip = "127.0.0.1"` to keep it local.
+
+### Running Terraform yourself
+
+`deploy.sh` and the Make targets call Terraform through `scripts/terraform.sh`. It uses your local `terraform` if it's on the `PATH`. Otherwise it runs `hashicorp/terraform`, pinned to the version in `.terraform-version`, which is the same version CI uses. You can use it for any Terraform command:
 
 ```bash
-terraform fmt -recursive
-terraform validate
+scripts/terraform.sh output
+scripts/terraform.sh plan
+TF_USE_DOCKER=always scripts/terraform.sh plan   # force the container even if Terraform is installed
 ```
 
-### Review Deployment Plan
-
-```bash
-terraform plan
-```
-
-### Deploy Platform
-
-```bash
-terraform apply
-```
+The container uses host networking so Terraform can reach Elasticsearch and Kibana on `localhost`. It mounts the repository at the same path so bind mounts resolve correctly, and it runs as your user so state files stay yours. `TF_VAR_*` environment variables are passed through.
 
 ---
 
-## Accessing the Platform
+## Make targets
 
-Terraform outputs provide access URLs:
-
-```bash
-terraform output
-```
-
-Example:
+`make` is optional. `./deploy.sh` covers deploying and removing the lab. Every target that needs a tool (Terraform, TFLint, Checkov, Graphviz) uses your local install if there is one, and otherwise runs it from a container.
 
 ```text
-http://elk.lab:5601
-https://elk.lab
+make help              list every target
+make up / make down    same as ./deploy.sh / ./deploy.sh down
+make status            container status and health
+make smoke             end-to-end check, including data in every data stream (needs Python 3)
+make logs              recent logs from every container
+make check             every check CI runs (fmt-check, validate, test, lint, scan); changes no files
+make demo-logs-follow  keep generating live traffic
 ```
 
 ---
 
-## Continuous Integration
+## Testing and CI
 
-Infrastructure changes are automatically validated through GitHub Actions.
+`terraform test` runs offline: the Docker, elasticstack, and random providers are mocked. The tests cover:
 
-Validation pipeline:
+* the full stack and its outputs with default settings
+* a custom project name and domain
+* overriding the generated secrets
+* input validation, which rejects shell-unsafe passwords, short encryption keys, floating versions such as `latest`, and domains written as URLs
 
-* Terraform formatting checks
-* Terraform validation
-* TFLint static analysis
-* Checkov security scanning
+GitHub Actions runs on every push and pull request:
 
-This process helps identify configuration issues before deployment.
+| Job | Checks |
+| --- | --- |
+| Terraform | `fmt -check`, `validate`, `test`, TFLint (recommended preset plus documentation and naming rules) |
+| Security | Checkov: committed-secret detection, GitHub Actions hardening, and Terraform checks. Fails the build on findings |
+| Scripts | ShellCheck and a Python syntax check |
 
----
+`make check` runs the same checks locally.
 
-## Security Considerations
-
-The project incorporates several security-focused practices:
-
-* Sensitive Terraform variables
-* Environment-specific configuration rendering
-* No production credentials stored in source control
-* Automated infrastructure scanning
-* Docker network isolation
-* Kibana encryption key management
-
-For production environments, API-based authentication and certificate management should be implemented.
+Dependabot opens weekly pull requests for new Terraform provider and GitHub Action versions. The Elastic Stack version is the `stack_version` variable, so you update that by hand.
 
 ---
 
-## Demonstration Data
+## Security considerations
 
-Sample log traffic can be generated using:
+* **No secrets in the repository or in config files.** Passwords and Kibana keys are generated by Terraform and passed to containers as environment variables. The Logstash pipeline and Beats configs read their credentials from the environment.
+* **Least privilege.** Logstash and Metricbeat use `ingest_writer`, which can only write to `logs-*-*` and `metricbeat-*`, and can't read any data.
+* **Localhost by default.** Elasticsearch and Logstash are published on `127.0.0.1` only.
+* **Input validation** rejects weak or shell-unsafe secrets and floating image versions.
+* **Read-only host mounts** for every Beats bind mount.
+* **Log rotation** on every container (10 MB × 3 files).
 
-```bash
-./scripts/generate-nginx-logs.sh
-```
+Terraform state contains the generated secrets. Keep `terraform/terraform.tfstate` private (it's git-ignored), or use a remote backend with encryption.
 
-This allows testing of:
-
-* Log ingestion
-* Parsing
-* Enrichment
-* Dashboard creation
-* Search workflows
+For production you'd also want TLS for Kibana and between the components, API-key authentication for the Beats, and a multi-node cluster.
 
 ---
 
-## Screenshots
+## Upgrading
 
-### Kibana Dashboard
+Change `stack_version` in `terraform/terraform.tfvars` and run `./deploy.sh`. Terraform replaces the containers and keeps the Elasticsearch data volume.
 
-![Kibana Dashboard](docs/screenshots/kibana-dashboard.png)
-
-### Kibana Discover
-
-![Kibana Discover](docs/screenshots/kibana-discover.png)
-
-### Metricbeat Host Overview
-
-![Metricbeat Host Overview](docs/screenshots/metricbeat-host-overview.png)
-
-### Container Health Monitoring
-
-![Container Health Monitoring](docs/screenshots/docker-healthy-containers.png)
+Elasticsearch can only move forward one major version at a time. To get from an 8.x data volume to 9.x you have to upgrade to 8.19 first. For a lab it's usually simpler to start fresh: `./deploy.sh down`, then `./deploy.sh`.
 
 ---
 
-## Operations Runbook
+## Operations runbook
 
-Operational procedures are documented in:
-
-```text
-docs/runbooks/troubleshooting.md
-```
-
-Documented scenarios include:
-
-* Elasticsearch health validation
-* Kibana troubleshooting
-* Log ingestion failures
-* Credential updates
-* Platform rebuild procedures
+[`docs/runbooks/troubleshooting.md`](docs/runbooks/troubleshooting.md) covers health checks, Kibana start-up problems, ingestion failures, password rotation, and rebuilding the lab.
 
 ---
 
 ## Cleanup
 
 ```bash
-terraform destroy
+./deploy.sh down
 ```
 
----
-
-## Engineering Considerations
-
-This project was intentionally designed as a single-node observability platform to demonstrate infrastructure provisioning, centralized logging, monitoring, configuration management, and operational support workflows.
-
-The architecture can be extended to support:
-
-* Multi-node Elasticsearch clusters
-* TLS certificate management
-* API-key authentication
-* Kubernetes-based deployments
-* Snapshot and backup automation
-* Alerting and incident response integrations
+This removes the containers, the network, and the Elasticsearch data volume. Images are kept locally so a rebuild is fast. Remove them with `docker image prune -a` if you want the disk space back.
 
 ---
 
 ## License
 
-This project is licensed under the terms of the LICENSE file included in this repository.
+This project is licensed under the [MIT License](LICENSE).
+
+The license covers this repository's own code and documentation. The software it deploys is downloaded from the vendors when you run it and keeps its own license: the Elastic Stack images (Elastic License 2.0 / AGPL / SSPL) and Terraform (Business Source License).
 
 ---
 
 ## Author
 
-Timothy Heverin
+**Timothy Heverin**
 
 Infrastructure Engineering | Platform Engineering | Observability | Automation | Terraform | Linux | Cloud
 
+<p>
+  <a href="https://www.linkedin.com/in/tim-heverin/"><img src="https://img.shields.io/badge/LinkedIn-Tim_Heverin-0A66C2?logo=linkedin&logoColor=white" alt="LinkedIn: Tim Heverin" /></a>
+  <a href="https://github.com/dj-3dub"><img src="https://img.shields.io/badge/GitHub-dj--3dub-181717?logo=github&logoColor=white" alt="GitHub: dj-3dub" /></a>
+</p>
+
+Questions, feedback, or opportunities: reach out on [LinkedIn](https://www.linkedin.com/in/tim-heverin/).

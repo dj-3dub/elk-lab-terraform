@@ -1,0 +1,22 @@
+# Opens pull requests when new Terraform provider or GitHub Action versions
+# are released. The Elastic Stack image version is the Terraform variable
+# stack_version and is updated by hand.
+version: 2
+updates:
+  - package-ecosystem: terraform
+    directories:
+      - /terraform
+      - /terraform/modules/elk-stack
+    schedule:
+      interval: weekly
+    groups:
+      terraform-providers:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
