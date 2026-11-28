@@ -26,6 +26,14 @@ Terraform does more than start containers. It also configures the stack:
 
 The project covers the practices you'd expect in Platform Engineering and SRE work: module design, input validation, offline tests with mocked providers, linting, security scanning, health checks, CI, automated dependency updates, and operational runbooks.
 
+### Demo
+
+<p align="center">
+  <img src="docs/screenshots/kibana-walkthrough.gif" width="900" alt="Walkthrough: signing in to Kibana, browsing parsed nginx logs in Discover, opening a document, viewing host metrics, and listing the lab's data streams">
+</p>
+
+Recorded on a fresh deploy: sign in, browse the parsed nginx access logs in Discover, open a document to see its ECS fields, view host metrics from Metricbeat, then list the data streams the lab writes to. More stills are under [Screenshots](#screenshots).
+
 ---
 
 ## Architecture
@@ -55,6 +63,54 @@ All three are data streams, so Elasticsearch's built-in lifecycle policies roll 
 
 ---
 
+## Screenshots
+
+All screenshots come from a fresh `./deploy.sh` run with demo traffic from `scripts/generate-nginx-logs.sh`. Nothing in Kibana was set up by hand.
+
+### One-command deploy
+
+`./deploy.sh` checks the prerequisites, runs `terraform apply`, and prints the login details. The Terraform plan output is trimmed and the generated password is masked.
+
+<p align="center"><img src="docs/screenshots/01-deploy.png" width="760" alt="deploy.sh output: prerequisite checks, Terraform apply complete with 24 resources, and Kibana access details"></p>
+
+### nginx access logs in Discover
+
+The `nginx access logs` data view is created by Terraform, so Discover works on first login. Logstash has already split each raw line into ECS fields: client address, method, URL, status, bytes, and user agent.
+
+<p align="center"><img src="docs/screenshots/02-kibana-discover-nginx.png" width="900" alt="Kibana Discover showing nginx access logs with parsed ECS columns and a histogram"></p>
+
+### A parsed document
+
+The original log line next to the structured `http.*` fields the Logstash grok, date, and user-agent filters produce.
+
+<p align="center"><img src="docs/screenshots/03-kibana-parsed-document.png" width="900" alt="Kibana document flyout showing event.original alongside parsed http.request and http.response fields"></p>
+
+### Host metrics from Metricbeat
+
+Metricbeat's system metrics feed Kibana's built-in Hosts view without any extra configuration.
+
+<p align="center"><img src="docs/screenshots/04-kibana-hosts-metrics.png" width="900" alt="Kibana Observability Hosts page showing CPU, load, memory, and disk usage for the lab host"></p>
+
+### Data streams with lifecycle policies
+
+The lab's three data streams (`logs-docker.container-lab`, `logs-nginx.access-lab`, and `metricbeat-9.5.7`) are listed with Elastic's own system streams, each managed by an ILM policy. Health is yellow because this is a single node with no replicas.
+
+<p align="center"><img src="docs/screenshots/05-kibana-data-streams.png" width="900" alt="Kibana Index Management listing data streams, including the lab's logs and metricbeat streams with ILM policies"></p>
+
+### Least-privilege ingest role
+
+`ingest_writer`, managed by Terraform, can create documents in `logs-*-*` and `metricbeat-*` but can't read them. Logstash and Metricbeat use it instead of the `elastic` superuser.
+
+<p align="center"><img src="docs/screenshots/06-kibana-ingest-writer-role.png" width="900" alt="Kibana role editor for ingest_writer showing write-only index privileges on logs-*-* and metricbeat-*"></p>
+
+### Smoke check and offline tests
+
+`make smoke` checks every container, cluster health, Kibana, and that data is arriving in each data stream. `make test` runs the Terraform tests with mocked providers.
+
+<p align="center"><img src="docs/screenshots/07-smoke-check-and-tests.png" width="760" alt="make smoke showing 10 of 10 checks passed, and make test showing 7 Terraform tests passed"></p>
+
+---
+
 ## Repository structure
 
 ```text
@@ -65,7 +121,8 @@ All three are data streams, so Elasticsearch's built-in lifecycle policies roll 
 ├── demo-logs/nginx/             # demo access logs that Filebeat reads
 ├── docs/
 │   ├── architecture.{dot,png,svg}
-│   └── runbooks/troubleshooting.md
+│   ├── runbooks/troubleshooting.md
+│   └── screenshots/             # README screenshots and demo GIF
 ├── scripts/
 │   ├── generate-nginx-logs.sh   # demo traffic generator
 │   ├── smoke_check.py           # end-to-end health and data check
